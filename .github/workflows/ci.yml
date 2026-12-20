@@ -1,0 +1,26 @@
+name: CI y despliegue local efimero
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: python -m unittest discover -s tests -v
+      - run: python scripts/pack.py
+      - run: docker compose up -d floci
+      - run: docker compose run --build --rm tools scripts/deploy_local.py
+      - name: Validar despliegue HTTP local
+        run: |
+          URL=$(python -c 'import json;print(json.load(open("local-output.json"))["url_host"])')
+          python scripts/smoke.py "$URL"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: function-${{ github.sha }}
+          path: dist/function.zip
+      - if: always()
+        run: docker compose down
